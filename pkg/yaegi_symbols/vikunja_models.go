@@ -670,6 +670,7 @@ func init() {
 		"ProjectUser":                                  reflect.ValueOf((*models.ProjectUser)(nil)),
 		"ProjectView":                                  reflect.ValueOf((*models.ProjectView)(nil)),
 		"ProjectViewBucketConfiguration":               reflect.ValueOf((*models.ProjectViewBucketConfiguration)(nil)),
+		"ProjectViewFilterPreset":                      reflect.ValueOf((*models.ProjectViewFilterPreset)(nil)),
 		"ProjectViewKind":                              reflect.ValueOf((*models.ProjectViewKind)(nil)),
 		"ProjectWithTasksAndBuckets":                   reflect.ValueOf((*models.ProjectWithTasksAndBuckets)(nil)),
 		"Reaction":                                     reflect.ValueOf((*models.Reaction)(nil)),

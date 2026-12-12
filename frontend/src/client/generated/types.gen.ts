@@ -2031,6 +2031,10 @@ export type ProjectView = {
      */
     filter?: TaskCollection;
     /**
+     * Named task filters available to readers of this view. Selecting one adds to the view filter for that reader. Send an empty array to clear the presets.
+     */
+    filter_presets?: Array<ProjectViewFilterPreset> | null;
+    /**
      * The unique, numeric id of this view. Set by the server.
      */
     readonly id?: number;
@@ -2067,6 +2071,17 @@ export type ProjectViewBucketConfiguration = {
     title?: string;
 };
 
+export type ProjectViewFilterPreset = {
+    /**
+     * A task filter expression to apply when this preset is selected.
+     */
+    filter: string;
+    /**
+     * The preset's name, unique within this view.
+     */
+    title: string;
+};
+
 export type ProjectViewReadBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -2096,6 +2111,10 @@ export type ProjectViewReadBody = {
      * The filter query used to match tasks shown in this view. Combine conditions with && or || (not and/or) and group them with parentheses. Operators: =, !=, >, >=, <, <=, like, in, not in. See https://vikunja.io/docs/filters.
      */
     filter?: TaskCollection;
+    /**
+     * Named task filters available to readers of this view. Selecting one adds to the view filter for that reader. Send an empty array to clear the presets.
+     */
+    filter_presets?: Array<ProjectViewFilterPreset> | null;
     /**
      * The unique, numeric id of this view. Set by the server.
      */
@@ -5169,6 +5188,10 @@ export type ProjectViewWritable = {
      */
     filter?: TaskCollection;
     /**
+     * Named task filters available to readers of this view. Selecting one adds to the view filter for that reader. Send an empty array to clear the presets.
+     */
+    filter_presets?: Array<ProjectViewFilterPreset> | null;
+    /**
      * The position of this view in the project's list of views. Views are sorted ascending by this value.
      */
     position?: number;
@@ -5203,6 +5226,10 @@ export type ProjectViewReadBodyWritable = {
      * The filter query used to match tasks shown in this view. Combine conditions with && or || (not and/or) and group them with parentheses. Operators: =, !=, >, >=, <, <=, like, in, not in. See https://vikunja.io/docs/filters.
      */
     filter?: TaskCollection;
+    /**
+     * Named task filters available to readers of this view. Selecting one adds to the view filter for that reader. Send an empty array to clear the presets.
+     */
+    filter_presets?: Array<ProjectViewFilterPreset> | null;
     /**
      * The position of this view in the project's list of views. Views are sorted ascending by this value.
      */
