@@ -24,6 +24,7 @@ export interface GanttFilters {
 	dateFrom: DateISO
 	dateTo: DateISO
 	showTasksWithoutDates: boolean
+	filter?: string
 }
 
 const DEFAULT_SHOW_TASKS_WITHOUT_DATES = false
@@ -49,6 +50,7 @@ function ganttRouteToFilters(route: Partial<RouteLocationNormalized>, projectId:
 		dateFrom: parseDateProp(route.query?.dateFrom as DateKebab) || getDefaultDateFrom(),
 		dateTo: parseDateProp(route.query?.dateTo as DateKebab) || getDefaultDateTo(),
 		showTasksWithoutDates: parseBooleanProp(route.query?.showTasksWithoutDates as string) || DEFAULT_SHOW_TASKS_WITHOUT_DATES,
+		filter: typeof route.query?.filter === 'string' ? route.query.filter : '',
 	}
 }
 
@@ -72,6 +74,9 @@ function ganttFiltersToRoute(filters: GanttFilters) {
 	if (filters.showTasksWithoutDates) {
 		query.showTasksWithoutDates = String(filters.showTasksWithoutDates)
 	}
+	if (filters.filter) {
+		query.filter = filters.filter
+	}
 
 	return {
 		name: 'project.view',
@@ -83,7 +88,7 @@ function ganttFiltersToRoute(filters: GanttFilters) {
 	}
 }
 
-const GANTT_QUERY_PARAMS = ['dateFrom', 'dateTo', 'showTasksWithoutDates']
+const GANTT_QUERY_PARAMS = ['dateFrom', 'dateTo', 'showTasksWithoutDates', 'filter']
 
 // useRouteFilters rebuilds the url from gantt filters alone; carry the rest over, in place.
 function ganttFiltersToRoutePreservingQuery(
@@ -105,18 +110,26 @@ function ganttFiltersToRoutePreservingQuery(
 function ganttFiltersToApiParams(filters: GanttFilters, includeSubprojects: boolean): TaskFilterParams {
 	const dateFrom = isoToKebabDate(filters.dateFrom)
 	const dateTo = isoToKebabDate(filters.dateTo)
+	const dateRange = '(' +
+		'(start_date >= "' + dateFrom + '" && start_date <= "' + dateTo + '") || ' +
+		'(end_date >= "' + dateFrom + '" && end_date <= "' + dateTo + '") || ' +
+		'(due_date >= "' + dateFrom + '" && due_date <= "' + dateTo + '") || ' +
+		'(start_date <= "' + dateFrom + '" && end_date >= "' + dateTo + '")' +
+		')'
+
+	// filter_include_nulls would also match tasks missing the preset's label or assignee.
+	// With undated tasks enabled, let GanttChart clip the matching tasks to the visible range.
+	let filter = dateRange
+	if (filters.filter) {
+		filter = filters.showTasksWithoutDates ? filters.filter : `${dateRange} && (${filters.filter})`
+	}
 
 	return {
 		include_subprojects: includeSubprojects,
 		sort_by: ['start_date', 'done', 'id'],
 		order_by: ['asc', 'asc', 'desc'],
-		filter: '(' +
-			'(start_date >= "' + dateFrom + '" && start_date <= "' + dateTo + '") || ' +
-			'(end_date >= "' + dateFrom + '" && end_date <= "' + dateTo + '") || ' +
-			'(due_date >= "' + dateFrom + '" && due_date <= "' + dateTo + '") || ' +
-			'(start_date <= "' + dateFrom + '" && end_date >= "' + dateTo + '")' +
-			')',
-		filter_include_nulls: filters.showTasksWithoutDates,
+		filter,
+		filter_include_nulls: filters.showTasksWithoutDates && !filters.filter,
 		expand: ['subtasks'],
 	}
 }

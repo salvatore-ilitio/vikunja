@@ -13,8 +13,9 @@ import {contextMutationOptions} from './contextMutation'
 import {mapProjectNavigationItem, projectKeys, type ProjectListResult, type ProjectResponse} from './projects'
 import {i18n} from '@/i18n'
 
-export type ProjectViewDraft = Required<Omit<ProjectViewWritable, 'bucket_configuration'>> & {
+export type ProjectViewDraft = Required<Omit<ProjectViewWritable, 'bucket_configuration' | 'filter_presets'>> & {
 	bucket_configuration: NonNullable<ProjectViewWritable['bucket_configuration']>
+	filter_presets: NonNullable<ProjectViewWritable['filter_presets']>
 }
 
 export type ProjectViewUpdate = Omit<ProjectViewDraft, 'filter'> & Pick<ProjectViewWritable, 'filter'>
@@ -50,6 +51,7 @@ export function createProjectViewDraft(view: Partial<ProjectViewWritable> = {}):
 			...view.filter,
 		},
 		position: view.position ?? 0,
+		filter_presets: (view.filter_presets ?? []).map(preset => ({...preset})),
 		bucket_configuration_mode: view.bucket_configuration_mode ?? 'manual',
 		bucket_configuration: view.bucket_configuration ?? [],
 		default_bucket_id: view.default_bucket_id ?? 0,

@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import {onBeforeMount, ref, watch} from 'vue'
+import {
+	computed,
+	onBeforeMount,
+	ref,
+	watch,
+} from 'vue'
+import {useI18n} from 'vue-i18n'
 
 import type {ProjectView, ProjectViewWritable, TaskCollection} from '@/client/generated'
 import type {EditableTaskCollection} from '@/types/EditableTaskCollection'
@@ -15,6 +21,7 @@ import XButton from '@/components/input/Button.vue'
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
 import FilterEditor from '@/components/input/filter/FilterEditor.vue'
 import FormField from '@/components/input/FormField.vue'
+import BaseButton from '@/components/base/BaseButton.vue'
 
 const props = withDefaults(defineProps<{
 	modelValue: ProjectViewFormValue,
@@ -84,6 +91,48 @@ function transformViewFromApi(modelValue: ProjectViewFormValue): LoadedProjectVi
 
 const view = ref<LoadedProjectView>(transformViewFromApi(createProjectViewDraft()))
 
+const {t} = useI18n({useScope: 'global'})
+const maxPresets = 50
+const editingPreset = ref<number | null>(null)
+const validatePresets = ref(false)
+const presetErrors = computed(() => {
+	const names = new Set<string>()
+	return view.value.filter_presets.map(preset => {
+		const name = preset.title.trim().toLowerCase()
+		let nameError: string | null = null
+		if (!name) {
+			nameError = t('project.views.titleRequired')
+		} else if (names.has(name)) {
+			nameError = t('project.views.presets.duplicate')
+		}
+		names.add(name)
+		return {
+			name: nameError,
+			filter: preset.filter.trim() ? null : t('project.views.presets.missingFilter'),
+		}
+	})
+})
+
+function presetTitle(title: string) {
+	return title.trim() || t('project.views.presets.untitled')
+}
+
+function addPreset() {
+	if (view.value.filter_presets.length >= maxPresets) {
+		return
+	}
+	editingPreset.value = view.value.filter_presets.length
+	view.value.filter_presets.push({
+		title: '',
+		filter: '',
+	})
+}
+
+function removePreset(index: number) {
+	view.value.filter_presets.splice(index, 1)
+	editingPreset.value = null
+}
+
 onBeforeMount(() => {
 	const transformed = transformViewFromApi(props.modelValue)
 
@@ -99,8 +148,11 @@ onBeforeMount(() => {
 })
 
 function save() {
-	if (!view.value) {
-		return
+	const invalid = presetErrors.value.findIndex(error => error.name || error.filter)
+	if (invalid !== -1) {
+		editingPreset.value = invalid
+		validatePresets.value = true
+		return false
 	}
 
 	const transformFilterForApi = (filterInput?: EditableTaskCollection): EditableTaskCollection => {
@@ -123,6 +175,10 @@ function save() {
 
 	emit('update:modelValue', {
 		...view.value,
+		filter_presets: view.value.filter_presets.map(preset => ({
+			title: preset.title.trim(),
+			filter: preset.filter.trim(),
+		})),
 		filter: {
 			...transformFilterForApi(view.value.filter),
 			include_subprojects: view.value.filter.include_subprojects,
@@ -132,7 +188,13 @@ function save() {
 			filter: transformFilterForApi(bucket.filter),
 		})),
 	})
+	return true
 }
+
+defineExpose({
+	save,
+	hasTitle: computed(() => view.value.title !== ''),
+})
 
 const titleValid = ref(true)
 
@@ -217,6 +279,77 @@ function handleBubbleSave(event: FocusEvent) {
 			>
 				{{ $t('filters.attributes.includeNulls') }}
 			</FancyCheckbox>
+		</div>
+
+		<div
+			v-if="(view.project_id ?? 0) > 0"
+			class="field mbe-4"
+			role="group"
+			:aria-label="t('project.views.presets.title')"
+		>
+			<p class="label">
+				{{ t('project.views.presets.title') }}
+			</p>
+			<p class="help mbe-2">
+				{{ t('project.views.presets.hint') }}
+			</p>
+			<div
+				v-for="(preset, index) in view.filter_presets"
+				:key="index"
+				class="mbe-2"
+			>
+				<div class="is-flex is-justify-content-space-between is-align-items-center">
+					<BaseButton
+						:aria-expanded="editingPreset === index"
+						@click="editingPreset = editingPreset === index ? null : index"
+					>
+						<Icon
+							icon="pen"
+							class="mie-2"
+						/>
+						{{ presetTitle(preset.title) }}
+					</BaseButton>
+					<XButton
+						variant="tertiary"
+						danger
+						icon="trash-alt"
+						:aria-label="t('project.views.presets.remove', {title: presetTitle(preset.title)})"
+						@click="removePreset(index)"
+					/>
+				</div>
+				<div
+					v-if="editingPreset === index"
+					class="filter-bucket-form"
+				>
+					<FormField
+						v-model="preset.title"
+						v-focus
+						:label="t('project.views.presets.name')"
+						maxlength="250"
+						:error="validatePresets ? presetErrors[index].name : null"
+					/>
+					<FilterEditor
+						v-model="preset.filter"
+						:label="t('project.views.presets.filter')"
+						:project-id="view.project_id"
+					/>
+					<p
+						v-if="validatePresets && presetErrors[index].filter"
+						class="help is-danger"
+						role="alert"
+					>
+						{{ presetErrors[index].filter }}
+					</p>
+				</div>
+			</div>
+			<XButton
+				v-if="view.filter_presets.length < maxPresets"
+				variant="secondary"
+				icon="plus"
+				@click="addPreset"
+			>
+				{{ t('project.views.presets.add') }}
+			</XButton>
 		</div>
 
 		<div

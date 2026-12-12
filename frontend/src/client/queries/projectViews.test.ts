@@ -94,6 +94,7 @@ describe('project view queries', () => {
 				s: '',
 			},
 			position: 0,
+			filter_presets: [],
 			bucket_configuration_mode: 'manual',
 			bucket_configuration: [],
 			default_bucket_id: 0,
@@ -119,6 +120,28 @@ describe('project view queries', () => {
 
 		expect(serialized).toMatchObject({view_kind: 'kanban', position: 15})
 		expect(serialized).not.toHaveProperty('filter')
+	})
+
+	it('keeps shared presets on view updates without leaking draft edits into the cached view', () => {
+		const view = {
+			...views[2],
+			filter_presets: [{
+				title: 'Waiting',
+				filter: 'labels = 5',
+			}],
+		}
+		const draft = createProjectViewUpdate(view)
+		draft.filter_presets[0].title = 'Blocked'
+		draft.filter_presets.pop()
+
+		const update = createProjectViewUpdate({
+			...view,
+			position: 15,
+		})
+		expect(update.filter_presets).toEqual([{
+			title: 'Waiting',
+			filter: 'labels = 5',
+		}])
 	})
 })
 

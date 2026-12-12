@@ -678,6 +678,17 @@
       "bucketConfigManual": "Manual",
       "filter": "Filter",
       "bucketFilter": "Filter for {title}",
+      "presets": {
+        "title": "Shared filter presets",
+        "hint": "Everyone who can see this view can apply a preset without changing what others see.",
+        "add": "Add preset",
+        "name": "Preset name",
+        "filter": "Preset filter",
+        "untitled": "Untitled preset",
+        "remove": "Remove preset {title}",
+        "duplicate": "Use a different name for each preset.",
+        "missingFilter": "Add a filter condition to this preset."
+      },
       "create": "Create view",
       "createSuccess": "The view was created successfully.",
       "titleRequired": "Please provide a title.",
@@ -693,6 +704,8 @@
     }
   },
   "filters": {
+    "presets": "Filter presets",
+    "clearPreset": "Clear preset",
     "modes": {
       "simple": "Simple",
       "advanced": "Advanced",

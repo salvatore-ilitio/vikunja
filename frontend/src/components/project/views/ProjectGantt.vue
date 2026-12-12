@@ -5,6 +5,12 @@
 		:project-id
 		:view-id
 	>
+		<template #header>
+			<FilterPresetSelect
+				v-model="filters.filter"
+				:presets="view.filter_presets"
+			/>
+		</template>
 		<template #default>
 			<Card :has-content="false">
 				<div class="gantt-options">
@@ -86,6 +92,7 @@ import type {RouteLocationNormalized} from 'vue-router'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 
 import DateRangeInput from '@/components/input/DateRangeInput.vue'
+import FilterPresetSelect from '@/components/project/partials/FilterPresetSelect.vue'
 import ProjectWrapper from '@/components/project/ProjectWrapper.vue'
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
 import TaskForm from '@/components/tasks/TaskForm.vue'

@@ -494,6 +494,13 @@ const taskDetailRoutes = computed(() => Object.fromEntries(
 </script>
 
 <style lang="scss" scoped>
+.filter-container:has(.filter-presets) {
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
 .table {
 	background: transparent;
 	overflow-x: auto;

@@ -1,4 +1,10 @@
 <template>
+	<FilterPresetSelect
+		class="mie-2"
+		:presets="view?.filter_presets"
+		:model-value="modelValue.filter"
+		@update:modelValue="filter => emit('update:modelValue', {...modelValue, filter})"
+	/>
 	<XButton
 		variant="secondary"
 		icon="filter"
@@ -34,6 +40,7 @@
 import {computed, ref, watch, nextTick, type DeepReadonly} from 'vue'
 
 import Filters from '@/components/project/partials/Filters.vue'
+import FilterPresetSelect from '@/components/project/partials/FilterPresetSelect.vue'
 
 import type {EditableTaskCollection} from '@/types/EditableTaskCollection'
 import {type TaskFilterParams} from '@/client/queries/tasks'

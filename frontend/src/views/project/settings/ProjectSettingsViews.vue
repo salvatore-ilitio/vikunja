@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import CreateEdit from '@/components/misc/CreateEdit.vue'
-import {computed, watch, ref} from 'vue'
+import {
+	computed,
+	watch,
+	ref,
+	useTemplateRef,
+} from 'vue'
 import type {ProjectView} from '@/client/generated'
 import {
 	createProjectViewDraft,
@@ -44,6 +49,7 @@ watch(
 )
 
 const showCreateForm = ref(false)
+const newViewForm = useTemplateRef('newViewForm')
 
 type EditableProjectView = ProjectViewDraft & Pick<ProjectView, 'id' | 'project_id'>
 const createNewView = (): EditableProjectView => ({
@@ -79,7 +85,8 @@ async function createView() {
 		return
 	}
 
-	if (newView.value.title === '') {
+	// The create button is outside the form. Validate the current draft, even if focus never left the form.
+	if (newViewForm.value?.save() === false || newView.value.title === '') {
 		return
 	}
 
@@ -178,6 +185,7 @@ async function saveViewPosition(e: {newIndex: number}) {
 		<template v-else>
 			<ViewEditForm
 				v-if="showCreateForm"
+				ref="newViewForm"
 				v-model="newView"
 				class="mbe-4"
 			/>
@@ -187,7 +195,7 @@ async function saveViewPosition(e: {newIndex: number}) {
 			>
 				<XButton
 					:loading="isLoading"
-					:disabled="showCreateForm && newView.title === ''"
+					:aria-disabled="showCreateForm && !newViewForm?.hasTitle"
 					@click="createView"
 				>
 					{{ $t('project.views.create') }}

@@ -13,11 +13,32 @@ function mountPopup() {
 		props: {modelValue: {filter: '', q: '', filter_include_nulls: false, per_page: 50}},
 		global: {
 			mocks: {$t: (key: string) => key},
+			stubs: {FilterPresetSelect: false},
 		},
 	})
 }
 
 describe('FilterPopup', () => {
+	it('only shows the selector for views with presets', () => {
+		expect(mountPopup().find('select').exists()).toBe(false)
+	})
+
+	it('applies and clears a preset without losing search, sort or pagination', async () => {
+		const wrapper = mountPopup()
+		const preset = {title: 'High priority', filter: 'priority >= 3'}
+		const current = {filter: 'done = false', q: 'meeting', sort_by: ['due_date'], per_page: 25}
+		await wrapper.setProps({view: {filter_presets: [preset]}, modelValue: current})
+		const select = wrapper.get('select')
+		expect(select.element.value).toBe(current.filter)
+
+		await select.setValue(preset.filter)
+		const selected = {...current, filter: preset.filter}
+		expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([selected])
+		await wrapper.setProps({modelValue: selected})
+		await select.setValue('')
+		expect(wrapper.emitted('update:modelValue')?.[1]).toEqual([{...current, filter: ''}])
+	})
+
 	it('carries every field the filters edited to the parent', async () => {
 		const wrapper = mountPopup()
 		const filters = wrapper.findComponent({name: 'Filters'})

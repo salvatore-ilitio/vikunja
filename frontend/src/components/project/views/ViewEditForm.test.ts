@@ -34,7 +34,10 @@ function mountForm(modelValue: ProjectView = {
 			modelValue,
 		},
 		global: {
-			stubs: {FilterEditor: FilterEditorStub},
+			stubs: {
+				FilterEditor: FilterEditorStub,
+				Icon: true,
+			},
 			mocks: {$t: (key: string) => key},
 			directives: {focus: () => {}},
 		},
@@ -42,6 +45,54 @@ function mountForm(modelValue: ProjectView = {
 }
 
 describe('ViewEditForm', () => {
+	it('saves trimmed presets independently of the view filter on a manual board', async () => {
+		const wrapper = mountForm({
+			project_id: 1,
+			view_kind: 'kanban',
+			bucket_configuration_mode: 'manual',
+			filter: {filter: 'done = false'},
+			filter_presets: [{
+				title: '  Waiting ',
+				filter: ' labels = 5 ',
+			}],
+		})
+
+		await wrapper.find('form').trigger('submit')
+
+		expect(wrapper.emitted('update:modelValue')?.[0][0]).toMatchObject({
+			filter: {filter: 'done = false'},
+			filter_presets: [{
+				title: 'Waiting',
+				filter: 'labels = 5',
+			}],
+		})
+	})
+
+	it('blocks an invalid preset on focusout and on a subsequent create attempt', async () => {
+		const wrapper = mountForm({
+			project_id: 1,
+			title: 'Board',
+			filter_presets: [
+				{
+					title: 'Waiting',
+					filter: 'labels = 5',
+				},
+				{
+					title: ' waiting ',
+					filter: ' ',
+				},
+			],
+		})
+
+		await wrapper.find('form').trigger('focusout', {relatedTarget: document.body})
+
+		expect(wrapper.vm.hasTitle).toBe(true)
+		expect(wrapper.vm.save()).toBe(false)
+		expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+		expect(wrapper.get('[role="group"] [error]').attributes('error')).toBe('project.views.presets.duplicate')
+		expect(wrapper.get('[role="alert"]').text()).toBe('project.views.presets.missingFilter')
+	})
+
 	it('preserves model sorting when saving', async () => {
 		const modelValue: ProjectView = {
 			id: 1,
