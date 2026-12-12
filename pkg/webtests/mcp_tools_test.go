@@ -240,6 +240,50 @@ func TestMCP_Tools_ForbiddenIsError(t *testing.T) {
 	assert.Equal(t, true, res["isError"])
 	assert.Contains(t, toolResultText(t, res), "403")
 }
+
+func TestMCP_Tools_ProjectViewFilterPresets(t *testing.T) {
+	c := newAllScopesMCPClient(t)
+	// User 1 has an admin share on project 11.
+	var created models.ProjectView
+	doAction(t, c, "project_views_create", map[string]any{
+		"project":   11,
+		"title":     "Shared view",
+		"view_kind": "list",
+		"filter_presets": []models.ProjectViewFilterPreset{
+			{
+				Title:  "  Open  ",
+				Filter: " done = false ",
+			},
+		},
+	}, &created)
+	require.Len(t, created.FilterPresets, 1)
+	assert.Equal(t, "Open", created.FilterPresets[0].Title)
+	assert.Equal(t, "done = false", created.FilterPresets[0].Filter)
+
+	presets := []models.ProjectViewFilterPreset{
+		{
+			Title:  "Done",
+			Filter: "done = true",
+		},
+		{
+			Title:  "High priority",
+			Filter: "priority >= 3",
+		},
+	}
+	doAction(t, c, "project_views_update", map[string]any{
+		"project":        11,
+		"view":           created.ID,
+		"filter_presets": presets,
+	}, nil)
+	var updated models.ProjectView
+	doAction(t, c, "project_views_read", map[string]any{
+		"project": 11,
+		"view":    created.ID,
+	}, &updated)
+	assert.Equal(t, presets, updated.FilterPresets)
+	assert.Equal(t, created.Title, updated.Title)
+}
+
 func TestMCP_Tools_ScopeDeniedIsError(t *testing.T) {
 	c := newMCPClient(t, mcpFullToken)
 	// do_action checks scopes per call, so actions outside the token's scopes still fail.

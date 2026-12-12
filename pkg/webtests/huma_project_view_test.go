@@ -356,6 +356,46 @@ func TestProjectView_ETagReturns304(t *testing.T) {
 	require.Equal(t, http.StatusNotModified, rec.Code, "body: %s", rec.Body.String())
 }
 
+func TestProjectView_FilterPresets(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	owner := humaTokenFor(t, &testuser6)
+	reader := humaTokenFor(t, &testuser1)
+	outsider := humaTokenFor(t, &testuser2)
+	const path = "/api/v2/projects/9/views/33"
+	const presets = `[{"title":"Open","filter":"done = false"}]`
+	checkPresets := func(rec *httptest.ResponseRecorder, want string) {
+		t.Helper()
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var view struct {
+			FilterPresets json.RawMessage `json:"filter_presets"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &view))
+		assert.JSONEq(t, want, string(view.FilterPresets))
+	}
+
+	rec := humaRequest(t, e, http.MethodPut, path,
+		`{"title":"List","view_kind":"list","filter_presets":`+presets+`}`, owner, "")
+	checkPresets(rec, presets)
+
+	// Older clients on either version omit the new field when renaming a view.
+	const rename = `{"title":"Renamed","view_kind":"list"}`
+	checkPresets(humaRequest(t, e, http.MethodPut, path, rename, owner, ""), presets)
+	checkPresets(humaRequest(t, e, http.MethodPost, "/api/v1/projects/9/views/33", rename, owner, ""), presets)
+
+	checkPresets(humaRequest(t, e, http.MethodGet, path, "", reader, ""), presets)
+	rec = humaRequest(t, e, http.MethodGet, path, "", outsider, "")
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "filter_presets")
+
+	const clearPresets = `{"filter_presets":[]}`
+	rec = humaRequest(t, e, http.MethodPatch, path, clearPresets, reader, "application/merge-patch+json")
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	rec = humaRequest(t, e, http.MethodPatch, path, clearPresets, owner, "application/merge-patch+json")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	checkPresets(humaRequest(t, e, http.MethodGet, path, "", reader, ""), "[]")
+}
+
 // TestProjectView_PATCHMergePatch confirms AutoPatch synthesises a PATCH that
 // only touches supplied fields.
 func TestProjectView_PATCHMergePatch(t *testing.T) {

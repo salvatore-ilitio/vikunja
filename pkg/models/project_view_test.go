@@ -17,6 +17,8 @@
 package models
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -28,6 +30,33 @@ import (
 
 func TestProjectView_Update(t *testing.T) {
 	u := &user.User{ID: 1}
+
+	t.Run("switch to kanban rejects an inherited bucket_id preset", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		view := &ProjectView{
+			ID:        1,
+			ProjectID: 1,
+			Title:     "List",
+			ViewKind:  ProjectViewKindList,
+			FilterPresets: []ProjectViewFilterPreset{
+				{
+					Title:  "Open in bucket",
+					Filter: "done = false && bucket_id = 1",
+				},
+			},
+		}
+		require.NoError(t, view.Update(s, u))
+
+		view.ViewKind = ProjectViewKindKanban
+		view.FilterPresets = nil
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, view.Update(s, u), &validationErr)
+		assert.Equal(t, []string{"filter_presets"}, validationErr.InvalidFields)
+		assert.Contains(t, validationErr.Message, "bucket_id")
+	})
 
 	t.Run("switch list view to kanban seeds default buckets", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
@@ -611,6 +640,48 @@ func TestProjectView_Create(t *testing.T) {
 			"done_bucket_id":    0,
 		}, false)
 	})
+}
+
+func TestValidateProjectViewFilterPresets(t *testing.T) {
+	preset := func(title, filter string) ProjectViewFilterPreset {
+		return ProjectViewFilterPreset{
+			Title:  title,
+			Filter: filter,
+		}
+	}
+	for name, presets := range map[string][]ProjectViewFilterPreset{
+		"blank title":    {preset("  ", "done = false")},
+		"long title":     {preset(strings.Repeat("é", 251), "done = false")},
+		"blank filter":   {preset("Open", "  ")},
+		"invalid filter": {preset("Bad", "foo = value")},
+		"duplicate title": {
+			preset("Open", "done = false"),
+			preset(" OPEN ", "done = true"),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Error(t, validateProjectViewFilters(&ProjectView{FilterPresets: presets}))
+		})
+	}
+
+	t.Run("kanban requires grouped task results", func(t *testing.T) {
+		view := &ProjectView{
+			ViewKind:      ProjectViewKindKanban,
+			FilterPresets: []ProjectViewFilterPreset{preset("In bucket", "bucket_id = 1")},
+		}
+		require.ErrorAs(t, validateProjectViewFilters(view), &ValidationHTTPError{})
+		view.FilterPresets = []ProjectViewFilterPreset{preset("Open", "done = false")}
+		require.NoError(t, validateProjectViewFilters(view))
+	})
+
+	view := &ProjectView{}
+	for i := range maxFilterPresets {
+		view.FilterPresets = append(view.FilterPresets, preset(strconv.Itoa(i), "done = false"))
+	}
+	view.FilterPresets[0].Title = strings.Repeat("é", 250)
+	require.NoError(t, validateProjectViewFilters(view))
+	view.FilterPresets = append(view.FilterPresets, preset("Extra", "done = true"))
+	assert.ErrorAs(t, validateProjectViewFilters(view), &ValidationHTTPError{})
 }
 
 func TestValidateProjectViewFilters(t *testing.T) {

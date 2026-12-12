@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
@@ -154,6 +155,11 @@ type ProjectViewBucketConfiguration struct {
 	Filter *TaskCollection `json:"filter" doc:"The filter query that decides which tasks land in this bucket. Combine conditions with && or || (not and/or) and group them with parentheses. Operators: =, !=, >, >=, <, <=, like, in, not in. See https://vikunja.io/docs/filters."`
 }
 
+type ProjectViewFilterPreset struct {
+	Title  string `json:"title" required:"true" minLength:"1" maxLength:"250" doc:"The preset's name, unique within this view."`
+	Filter string `json:"filter" required:"true" minLength:"1" doc:"A task filter expression to apply when this preset is selected."`
+}
+
 type ProjectView struct {
 	// The unique numeric id of this view
 	ID int64 `xorm:"autoincr not null unique pk" json:"id" param:"view" readOnly:"true" doc:"The unique, numeric id of this view. Set by the server."`
@@ -165,7 +171,8 @@ type ProjectView struct {
 	ViewKind ProjectViewKind `xorm:"not null" json:"view_kind" swaggertype:"string" enums:"list,gantt,table,kanban" doc:"The kind of this view. One of list, gantt, table or kanban."`
 
 	// The filter query to match tasks by. Check out https://vikunja.io/docs/filters for a full explanation.
-	Filter *TaskCollection `xorm:"json null default null" query:"filter" json:"filter" doc:"The filter query used to match tasks shown in this view. Combine conditions with && or || (not and/or) and group them with parentheses. Operators: =, !=, >, >=, <, <=, like, in, not in. See https://vikunja.io/docs/filters."`
+	Filter        *TaskCollection           `xorm:"json null default null" query:"filter" json:"filter" doc:"The filter query used to match tasks shown in this view. Combine conditions with && or || (not and/or) and group them with parentheses. Operators: =, !=, >, >=, <, <=, like, in, not in. See https://vikunja.io/docs/filters."`
+	FilterPresets []ProjectViewFilterPreset `xorm:"json null" json:"filter_presets" swaggerignore:"true" maxItems:"50" doc:"Named task filters available to readers of this view. Selecting one adds to the view filter for that reader. Send an empty array to clear the presets."`
 	// The position of this view in the list. The list of all views will be sorted by this parameter.
 	Position float64 `xorm:"double null" json:"position" doc:"The position of this view in the project's list of views. Views are sorted ascending by this value."`
 
@@ -317,6 +324,39 @@ func (pv *ProjectView) Create(s *xorm.Session, a web.Auth) (err error) {
 // Each filter bucket costs one task query per kanban read.
 const maxBucketConfigurations = 50
 
+const maxFilterPresets = 50
+
+func validateFilterPresets(kind ProjectViewKind, presets []ProjectViewFilterPreset) error {
+	if len(presets) > maxFilterPresets {
+		return InvalidFieldErrorWithMessage([]string{"filter_presets"}, fmt.Sprintf("A view can have at most %d filter presets.", maxFilterPresets))
+	}
+	titles := make(map[string]bool, len(presets))
+	for i := range presets {
+		preset := &presets[i]
+		preset.Title = strings.TrimSpace(preset.Title)
+		preset.Filter = strings.TrimSpace(preset.Filter)
+		if preset.Title == "" || utf8.RuneCountInString(preset.Title) > 250 {
+			return InvalidFieldErrorWithMessage([]string{"filter_presets"}, "A filter preset title must be between 1 and 250 characters.")
+		}
+		key := strings.ToLower(preset.Title)
+		if titles[key] {
+			return InvalidFieldErrorWithMessage([]string{"filter_presets"}, "Each filter preset needs a unique title.")
+		}
+		titles[key] = true
+		if preset.Filter == "" {
+			return InvalidFieldErrorWithMessage([]string{"filter_presets"}, "Every filter preset needs a filter.")
+		}
+		// Match TaskCollection's substring check for returning flat task results.
+		if kind == ProjectViewKindKanban && strings.Contains(preset.Filter, taskPropertyBucketID) {
+			return InvalidFieldErrorWithMessage([]string{"filter_presets"}, "Kanban presets cannot contain bucket_id because it returns a flat list of tasks. Use a list view for this filter.")
+		}
+		if _, err := getTaskFiltersFromFilterString(preset.Filter, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func validateProjectViewFilters(p *ProjectView) (err error) {
 	if len(p.BucketConfiguration) > maxBucketConfigurations {
 		return InvalidFieldErrorWithMessage([]string{"bucket_configuration"}, fmt.Sprintf("A view can have at most %d bucket configurations.", maxBucketConfigurations))
@@ -343,7 +383,7 @@ func validateProjectViewFilters(p *ProjectView) (err error) {
 		}
 	}
 
-	return
+	return validateFilterPresets(p.ViewKind, p.FilterPresets)
 }
 
 func normalizeBucketConfigurationMode(p *ProjectView) {
@@ -660,6 +700,12 @@ func (pv *ProjectView) Update(s *xorm.Session, a web.Auth) (err error) {
 
 	normalizeBucketConfigurationModeOnUpdate(pv, oldView)
 
+	// A view kind change must also validate presets omitted by older clients.
+	updatePresets := pv.FilterPresets != nil
+	if !updatePresets {
+		pv.FilterPresets = oldView.FilterPresets
+	}
+
 	err = validateProjectViewFilters(pv)
 	if err != nil {
 		return
@@ -677,6 +723,9 @@ func (pv *ProjectView) Update(s *xorm.Session, a web.Auth) (err error) {
 		"position",
 		"bucket_configuration_mode",
 		"bucket_configuration",
+	}
+	if updatePresets {
+		cols = append(cols, "filter_presets")
 	}
 	// A view without buckets has no business writing bucket ids - keeping the
 	// stored ones is what lets healBucketIDs restore them on the way back.
